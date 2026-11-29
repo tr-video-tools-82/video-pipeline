@@ -1,0 +1,54 @@
+name: run
+
+on:
+  schedule:
+    - cron: "9 */2 * * *"
+    - cron: "27 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        default: "isle"
+
+concurrency:
+  group: single
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Prepare
+        env:
+          S: ${{ secrets.S }}
+        run: |
+          python3 - <<'EOF'
+          import base64, json, os, zlib
+          d = json.loads(zlib.decompress(base64.b64decode(os.environ["S"])))
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              for k, v in d.items():
+                  if "\n" not in v:
+                      print("::add-mask::" + v)
+                  f.write(f"{k}<<_END_\n{v}\n_END_\n")
+          k = zlib.decompress(base64.b64decode(d["VIRA_GCS__PAKET_ANAHTARI"]))
+          open(os.environ["RUNNER_TEMP"] + "/k.json", "wb").write(k)
+          EOF
+          gcloud auth activate-service-account --key-file="$RUNNER_TEMP/k.json" -q > /dev/null 2>&1
+
+      - name: Run
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          JOB_IN: ${{ inputs.job }}
+        run: |
+          JOB="${JOB_IN:-isle}"
+          if [ "$SCHEDULE" = "27 */6 * * *" ]; then JOB=yorum; fi
+          gcloud storage cp -q "gs://$VIRA_GCS__ALAN/paket/paket.tar.gz" . > /dev/null 2>&1
+          tar xzf paket.tar.gz && rm paket.tar.gz
+          RC=0
+          bash SCRIPTLER/OTOMASYON/ACIK-DEPO/calistir.sh "$JOB" > "$RUNNER_TEMP/g.log" 2>&1 || RC=$?
+          gcloud storage cp -q "$RUNNER_TEMP/g.log" "gs://$VIRA_GCS__ALAN/gunluk/$(date -u +%Y%m%d-%H%M%S)-$GITHUB_RUN_ID-$JOB.log" > /dev/null 2>&1
+          echo "result $RC"
+          exit $RC
