@@ -2,8 +2,8 @@ name: run
 
 on:
   schedule:
-    - cron: "9 */2 * * *"
-    - cron: "27 */6 * * *"
+    - cron: "41 */2 * * *"
+    - cron: "47 */6 * * *"
   workflow_dispatch:
     inputs:
       job:
@@ -17,7 +17,25 @@ permissions:
   contents: read
 
 jobs:
+  keepalive:
+    if: ${{ inputs.job == 'keepalive' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Touch
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "keepalive" -q
+          git push -q
+
   run:
+    if: ${{ inputs.job != 'keepalive' }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -44,7 +62,7 @@ jobs:
           JOB_IN: ${{ inputs.job }}
         run: |
           JOB="${JOB_IN:-isle}"
-          if [ "$SCHEDULE" = "27 */6 * * *" ]; then JOB=yorum; fi
+          if [ "$SCHEDULE" = "47 */6 * * *" ]; then JOB=yorum; fi
           gcloud storage cp -q "gs://$VIRA_GCS__ALAN/paket/paket.tar.gz" . > /dev/null 2>&1
           tar xzf paket.tar.gz && rm paket.tar.gz
           RC=0
